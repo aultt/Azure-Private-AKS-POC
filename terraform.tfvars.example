@@ -1,0 +1,22 @@
+# Copy to terraform.tfvars (ignored by Git) and adjust.
+
+# Required: your existing hub.
+hub_resource_group_name = "rg-hub"
+hub_vnet_name           = "vnet-hub"
+
+# Strongly recommended: without it nobody has access to the cluster.
+# admin_group_object_ids = ["00000000-0000-0000-0000-000000000000"]
+
+# subscription_id             = "00000000-0000-0000-0000-000000000000" # or set ARM_SUBSCRIPTION_ID
+# hub_subscription_id         = "00000000-0000-0000-0000-000000000000" # when the hub is elsewhere
+# hub_privatelink_subnet_name = "snet-privatelink"
+# location                    = "centralus"
+# name_prefix                 = "privaks"
+# availability_zones          = ["1", "2", "3"]
+# kubernetes_version          = null # AKS default
+
+# Optional components.
+# enable_firewall  = true  # false = NAT gateway, much cheaper, no egress filtering
+# enable_ampls     = true
+# enable_user_pool = true
+# use_hub_gateway  = false # true needs a gateway in the hub

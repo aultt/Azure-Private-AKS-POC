@@ -1,0 +1,6 @@
+hub_resource_group_name = "rg-hub"
+hub_vnet_name           = "vnet-hub"
+admin_group_object_ids  = ["00000000-0000-0000-0000-000000000000"]
+
+enable_firewall  = false # NAT gateway: egress is not filtered
+enable_user_pool = false # the system pool only accepts critical add-ons

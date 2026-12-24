@@ -1,0 +1,8 @@
+subscription_id         = "00000000-0000-0000-0000-000000000000"
+hub_subscription_id     = "00000000-0000-0000-0000-000000000000"
+hub_resource_group_name = "rg-hub"
+hub_vnet_name           = "vnet-hub"
+admin_group_object_ids  = ["00000000-0000-0000-0000-000000000000"]
+
+use_hub_gateway     = true        # the hub must already have a gateway
+keyvault_private_ip = "10.0.3.10" # a free address in the hub's endpoint subnet

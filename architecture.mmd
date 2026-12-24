@@ -1,0 +1,68 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#e3f2fd', 'primaryTextColor': '#000', 'primaryBorderColor': '#1565c0', 'lineColor': '#37474f', 'fontSize': '14px'}, 'flowchart': {'wrappingWidth': 340, 'rankSpacing': 50, 'nodeSpacing': 35, 'curve': 'basis'}}}%%
+graph TB
+    ADMIN["Admin network<br/>kubectl + kubelogin<br/>machine running OpenTofu"]
+
+    subgraph HUB["Existing hub (you provide)"]
+        direction TB
+        HVNET["Hub VNet<br/>optional VPN / ExpressRoute gateway<br/>DNS resolver"]
+        KVPE["Private endpoint: Key Vault<br/>snet-privatelink"]
+        HDNS["Private DNS zone<br/>privatelink.vaultcore.azure.net"]
+    end
+
+    PEERING{{"VNet peering<br/>optional gateway transit"}}
+
+    subgraph SPOKE["Spoke: created by this repository"]
+        direction TB
+        subgraph AKS["Private AKS cluster"]
+            direction LR
+            API["API server<br/>VNet Integration, no public endpoint<br/>snet-aks-apiserver 10.100.17.0/28"]
+            NODES["System and user node pools<br/>Azure CNI Overlay + Cilium<br/>snet-aks-nodes 10.100.0.0/20"]
+        end
+
+        subgraph CMK["Customer-managed keys"]
+            direction LR
+            KV["Key Vault<br/>no public access, purge protection"]
+            DES["Disk Encryption Set"]
+        end
+
+        subgraph PL["snet-aks-privatelink 10.100.16.0/27"]
+            direction LR
+            ACRPE["Private endpoint: ACR"]
+            AMPE["Private endpoint: AMPLS"]
+        end
+
+        ACR["Container registry (Premium)"]
+        LAW["Log Analytics<br/>private ingestion through AMPLS"]
+        FW["Azure Firewall (default)<br/>or NAT gateway<br/>AzureFirewallSubnet 10.100.18.0/26"]
+    end
+
+    NET(["Internet: AKS-required<br/>destinations only (with firewall)"])
+
+    ADMIN --> HVNET
+    HVNET <--> PEERING
+    PEERING <--> AKS
+    HVNET --- KVPE
+    HDNS -.->|"resolves"| KVPE
+    KVPE -->|"creates keys"| KV
+    API --- NODES
+    KV -->|"etcd key (KMS)"| API
+    KV -->|"disk key"| DES
+    DES -.->|"encrypts disks"| NODES
+    KV -->|"registry key"| ACR
+    NODES -->|"image pull"| ACRPE
+    ACRPE --> ACR
+    NODES -->|"telemetry"| AMPE
+    AMPE --> LAW
+    NODES -->|"egress"| FW
+    FW --> NET
+
+    style ADMIN fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#000
+    style HUB fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#000
+    style SPOKE fill:#f5f9ff,stroke:#1565c0,stroke-width:2px,color:#000
+    style AKS fill:#e1f5fe,stroke:#0277bd,stroke-width:2px,color:#000
+    style CMK fill:#fce4ec,stroke:#c62828,stroke-width:2px,color:#000
+    style PL fill:#ede7f6,stroke:#4527a0,stroke-width:1px,color:#000
+    style PEERING fill:#fff3e0,stroke:#e65100,stroke-width:2px,color:#000
+    style KV fill:#ffcdd2,stroke:#c62828,stroke-width:2px,color:#000
+    style FW fill:#ffe0b2,stroke:#e65100,stroke-width:2px,color:#000
+    style NET fill:#eceff1,stroke:#607d8b,stroke-width:1px,color:#000
