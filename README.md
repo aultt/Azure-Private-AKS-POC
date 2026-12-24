@@ -17,6 +17,56 @@ The image is rendered from [architecture.mmd](architecture.mmd):
 npx --yes --package @mermaid-js/mermaid-cli mmdc -i architecture.mmd -o architecture.png -b white -s 2
 ```
 
+## How it works, and where it stops
+
+1. Admins and OpenTofu connect from the hub network, or through its VPN. The API server,
+   registry and Key Vault have no public endpoint.
+2. OpenTofu creates three keys in the Key Vault through a private endpoint in the hub.
+   They encrypt the node disks, the Kubernetes Secrets in etcd, and the registry.
+3. Nodes pull images from the registry over a private endpoint, using a managed identity.
+4. All other outbound traffic goes through Azure Firewall, or a NAT gateway.
+
+| Do not assume | Because |
+|---------------|---------|
+| The firewall stops data leaving | It allows port 443 to `AzureCloud.<region>`, which includes other customers' Azure resources. The NAT gateway option filters nothing |
+| Every service is private | Log Analytics ingestion is private, but queries work from the internet with an Entra ID sign-in |
+| Your keys encrypt everything | They cover disks, etcd and the registry. Log Analytics uses Microsoft-managed keys |
+| The three keys are isolated from each other | They share a vault that uses access policies, and the cluster identity is Key Vault Contributor there, which lets it change those policies |
+| Losing a key is recoverable | If the etcd key or its vault is permanently deleted, the cluster's Secrets are lost |
+
+⚠️ **Kubernetes 1.37 and later.** This stack encrypts etcd with the method Microsoft now
+calls [legacy](https://learn.microsoft.com/azure/aks/use-kms-etcd-encryption). New clusters
+on 1.37 or later always use its
+[replacement](https://learn.microsoft.com/azure/aks/kms-data-encryption), which this stack
+does not support. `kubernetes_version` is unset by default, so AKS picks the version: check
+what your region defaults to, and set an earlier supported version if needed.
+
+## What has been tested
+
+| Check | Result |
+|-------|--------|
+| Cluster with private API server, both node pools and etcd encryption | Built live, July 2026, earlier version on Kubernetes 1.34 |
+| Hub in another region and subscription | Worked live, same deployment |
+| Egress through Azure Firewall | Ran live, same deployment |
+| NAT gateway option in its current form | Offline only |
+| Tear down | Completed live, August 2026 |
+| Workloads, key rotation, upgrades, recovery | No recorded test |
+| This public copy | Offline validation and mocked tests only |
+
+Details: [what has been tested](DEPLOYMENT.md#what-has-been-tested).
+
+## Before you start
+
+- OpenTofu or Terraform 1.9+, the Azure CLI, `kubectl` and `kubelogin`.
+- An existing hub VNet with a private endpoint subnet and a
+  `privatelink.vaultcore.azure.net` DNS zone.
+- A machine that reaches **and resolves** the hub's private endpoints. Without it,
+  creating the keys fails.
+- Quota for 24 vCPUs in a region with API Server VNet Integration.
+- Permission to create role assignments, and an Entra ID group for cluster admins.
+
+Full list: [prerequisites](DEPLOYMENT.md#prerequisites).
+
 ## Layout
 
 | Path | Purpose |
@@ -91,6 +141,19 @@ vault stays recoverable, and its name reserved, for 7 days.
   `false` is much cheaper but does not filter egress.
 - **Random name suffix.** Key Vault and registry names are global, and a
   soft-deleted vault keeps its name.
+
+## Lessons learned
+
+The ones most likely to cost you time. All of them are in
+[DEPLOYMENT.md](DEPLOYMENT.md#lessons-learned).
+
+- **etcd needs a versioned key ID.** Disks and the registry follow key rotation on their
+  own. etcd needs another apply for each new key version.
+- **AKS makes its own endpoint to the Key Vault.** The cluster identity needs Key Vault
+  Contributor as well as key permissions, or creation fails.
+- **A reused private IP can stall Key Vault** for 20-30 minutes. Pin an unused address
+  with `keyvault_private_ip`.
+- **Zones differ by subscription**, not only by region.
 
 ## Not covered
 
